@@ -69,6 +69,13 @@ export interface EventSettings {
     date: string
     reason: string
   }>
+  secondaryEventDay?: EventSettings['eventDay'] | 'none'
+  secondarySkippedDates?: string[]
+  secondaryOpenDates?: string[]
+  secondaryRestaurantClosedDates?: Array<{
+    date: string
+    reason: string
+  }>
   isActive: boolean
 }
 

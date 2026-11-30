@@ -40,37 +40,87 @@ const formatDate = (value: Date) =>
     day: 'numeric',
   })
 
+type EventTab = 'first' | 'second'
+
+interface DateRulesState {
+  skippedText: string
+  openText: string
+  skippedDates: string[]
+  openDates: string[]
+  restaurantClosedDates: RestaurantClosedDate[]
+}
+
+const EMPTY_DATE_RULES: DateRulesState = {
+  skippedText: '',
+  openText: '',
+  skippedDates: [],
+  openDates: [],
+  restaurantClosedDates: [],
+}
+
+const DATE_RULE_FIELDS = {
+  first: {
+    eventDay: 'eventDay',
+    skippedDates: 'skippedDates',
+    openDates: 'openDates',
+    restaurantClosedDates: 'restaurantClosedDates',
+  },
+  second: {
+    eventDay: 'secondaryEventDay',
+    skippedDates: 'secondarySkippedDates',
+    openDates: 'secondaryOpenDates',
+    restaurantClosedDates: 'secondaryRestaurantClosedDates',
+  },
+} as const
+
+const toDateRulesState = (
+  skipped: Array<string | Date> = [],
+  open: Array<string | Date> = [],
+  closed: Array<{ date: string | Date; reason: string }> = [],
+): DateRulesState => ({
+  skippedText: skipped.map((date) => toDateInput(date)).join('\n'),
+  openText: open.map((date) => toDateInput(date)).join('\n'),
+  skippedDates: skipped.map((date) => toLocalDateKey(date)),
+  openDates: open.map((date) => toLocalDateKey(date)),
+  restaurantClosedDates: closed.map((entry) => ({ date: toLocalDateKey(entry.date), reason: entry.reason })),
+})
+
 export default function EventSettings() {
   const { data, isLoading } = useGetEventSettings()
   const updateMutation = useUpdateEventSettings()
 
   const [formData, setFormData] = useState<Record<string, unknown>>({})
-  const [skippedText, setSkippedText] = useState('')
-  const [openText, setOpenText] = useState('')
-  const [skippedDates, setSkippedDates] = useState<string[]>([])
-  const [openDates, setOpenDates] = useState<string[]>([])
-  const [restaurantClosedDates, setRestaurantClosedDates] = useState<RestaurantClosedDate[]>([])
+  const [dateRulesByTab, setDateRulesByTab] = useState<Record<EventTab, DateRulesState>>({
+    first: EMPTY_DATE_RULES,
+    second: EMPTY_DATE_RULES,
+  })
   const [closeReason, setCloseReason] = useState('')
   const [dateToClose, setDateToClose] = useState<string | null>(null)
   const [dateRuleError, setDateRuleError] = useState<string | null>(null)
-  const [activeEventTab, setActiveEventTab] = useState<'first' | 'second'>('first')
+  const [activeEventTab, setActiveEventTab] = useState<EventTab>('first')
   const hasInitializedForm = useRef(false)
+
+  const { skippedText, openText, skippedDates, openDates, restaurantClosedDates } = dateRulesByTab[activeEventTab]
+
+  const updateActiveDateRules = (patch: Partial<DateRulesState>) => {
+    setDateRulesByTab((prev) => ({ ...prev, [activeEventTab]: { ...prev[activeEventTab], ...patch } }))
+  }
+  const setSkippedText = (value: string) => updateActiveDateRules({ skippedText: value })
+  const setOpenText = (value: string) => updateActiveDateRules({ openText: value })
 
   useEffect(() => {
     if (!data?.data) return
 
     const settings = data.data
 
-    setSkippedText((settings.skippedDates || []).map((date) => toDateInput(date)).join('\n'))
-    setOpenText((settings.openDates || []).map((date) => toDateInput(date)).join('\n'))
-    setSkippedDates((settings.skippedDates || []).map((date) => toLocalDateKey(date)))
-    setOpenDates((settings.openDates || []).map((date) => toLocalDateKey(date)))
-    setRestaurantClosedDates(
-      ((settings.restaurantClosedDates || []) as Array<{ date: string | Date; reason: string }>).map((entry) => ({
-        date: toLocalDateKey(entry.date),
-        reason: entry.reason,
-      })),
-    )
+    setDateRulesByTab({
+      first: toDateRulesState(settings.skippedDates, settings.openDates, settings.restaurantClosedDates),
+      second: toDateRulesState(
+        settings.secondarySkippedDates ?? settings.skippedDates,
+        settings.secondaryOpenDates ?? settings.openDates,
+        settings.secondaryRestaurantClosedDates ?? settings.restaurantClosedDates,
+      ),
+    })
 
     // Only seed the form once so refetches (after a date click) don't wipe unsaved edits.
     if (hasInitializedForm.current) return
@@ -113,6 +163,7 @@ export default function EventSettings() {
       pricePerPerson: settings.pricePerPerson,
       currency: settings.currency,
       eventDay: settings.eventDay,
+      secondaryEventDay: settings.secondaryEventDay ?? settings.eventDay,
       maxAdvanceDays: settings.maxAdvanceDays,
       minGuestsPerReservation: settings.minGuestsPerReservation,
       maxGuestsPerReservation: settings.maxGuestsPerReservation,
@@ -128,14 +179,20 @@ export default function EventSettings() {
     const timeEn = String(formData.timeEn || '').trim()
     const timeNl = String(formData.timeNl || '').trim()
 
+    const first = dateRulesByTab.first
+    const second = dateRulesByTab.second
+
     await updateMutation.mutateAsync({
       ...formData,
       secondaryTimeEn: timeEn,
       secondaryTimeNl: timeNl,
       // The text lists are kept in sync with tile clicks, so they are the source of truth here.
-      skippedDates: Array.from(new Set(splitDateText(skippedText))),
-      openDates: Array.from(new Set(splitDateText(openText))),
-      restaurantClosedDates,
+      skippedDates: Array.from(new Set(splitDateText(first.skippedText))),
+      openDates: Array.from(new Set(splitDateText(first.openText))),
+      restaurantClosedDates: first.restaurantClosedDates,
+      secondarySkippedDates: Array.from(new Set(splitDateText(second.skippedText))),
+      secondaryOpenDates: Array.from(new Set(splitDateText(second.openText))),
+      secondaryRestaurantClosedDates: second.restaurantClosedDates,
     })
   }
 
@@ -149,28 +206,35 @@ export default function EventSettings() {
     nextRestaurantClosedDates: RestaurantClosedDate[]
   }) => {
     setDateRuleError(null)
+    const fields = DATE_RULE_FIELDS[activeEventTab]
 
     try {
       await updateMutation.mutateAsync({
         // Tiles are computed from the current event day / window, so persist them with the date rules.
-        eventDay,
+        [fields.eventDay]: eventDay,
         maxAdvanceDays,
+        [fields.skippedDates]: nextSkippedDates,
+        [fields.openDates]: nextOpenDates,
+        [fields.restaurantClosedDates]: nextRestaurantClosedDates,
+      })
+
+      updateActiveDateRules({
         skippedDates: nextSkippedDates,
         openDates: nextOpenDates,
         restaurantClosedDates: nextRestaurantClosedDates,
+        skippedText: nextSkippedDates.join('\n'),
+        openText: nextOpenDates.join('\n'),
       })
-
-      setSkippedDates(nextSkippedDates)
-      setOpenDates(nextOpenDates)
-      setRestaurantClosedDates(nextRestaurantClosedDates)
-      setSkippedText(nextSkippedDates.join('\n'))
-      setOpenText(nextOpenDates.join('\n'))
     } catch (err) {
       setDateRuleError(err instanceof Error ? err.message : 'Failed to save date rules')
     }
   }
 
-  const eventDay = ((formData.eventDay as string) || 'sunday').toLowerCase()
+  const eventDay = (
+    (formData[DATE_RULE_FIELDS[activeEventTab].eventDay] as string) ||
+    (formData.eventDay as string) ||
+    'sunday'
+  ).toLowerCase()
   const maxAdvanceDays = Number(formData.maxAdvanceDays || 90)
   const firstEventTabLabel = ((formData.titleEn as string) || '').trim() || 'First Event'
   const secondEventTabLabel = ((formData.secondaryTitleEn as string) || '').trim() || 'Second Event'
@@ -762,9 +826,31 @@ export default function EventSettings() {
         )}
 
         <div className="border-b border-gray-200 pb-3 pt-2">
-          <h2 className="text-lg font-semibold text-gray-900">Date Rules</h2>
-          <p className="text-sm text-gray-500 mt-1">Manage date-by-date open, skip, and fully closed dates.</p>
+          <h2 className="text-lg font-semibold text-gray-900">
+            Date Rules — {activeEventTab === 'first' ? firstEventTabLabel : secondEventTabLabel}
+          </h2>
+          <p className="text-sm text-gray-500 mt-1">
+            Open, skip, and closed dates for this event only. The other event is not affected.
+          </p>
         </div>
+
+        {activeEventTab === 'second' && (
+          <label className="block text-sm font-medium text-gray-700 max-w-sm">
+            Weekly Event Day
+            <select
+              value={(formData.secondaryEventDay as string) || 'none'}
+              onChange={(e) => handleChange('secondaryEventDay', e.target.value)}
+              className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg"
+            >
+              <option value="none">none (only extra open dates)</option>
+              {DAY_NAMES.map((day) => (
+                <option key={day} value={day}>
+                  {day}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2">
           {allDates.map(({ date, dateStr, isWeeklyEventDay, isOpenOverride, isSkipped, closedEntry, effectiveOpen }) => (
