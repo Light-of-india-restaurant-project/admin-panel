@@ -278,6 +278,9 @@ export default function OrderSettings() {
     }
 
     if (closureReasonByDate.has(dateKey)) {
+      if (!window.confirm(`Are you sure you want to open this date (${dateKey})?`)) {
+        return
+      }
       const nextData = restaurantClosedDates.filter((entry) => toDateKey(new Date(entry.date)) !== dateKey)
       await saveRestaurantClosedDates(nextData)
       return
@@ -295,6 +298,10 @@ export default function OrderSettings() {
 
     if (!reason) {
       setClosureReasonError('Reason is required')
+      return
+    }
+
+    if (!window.confirm(`Are you sure you want to close this date (${selectedClosureDate})?`)) {
       return
     }
 
@@ -319,6 +326,9 @@ export default function OrderSettings() {
     }
 
     if (orderClosureByDate.has(dateKey)) {
+      if (!window.confirm(`Are you sure you want to open this date (${dateKey})?`)) {
+        return
+      }
       const nextDates = orderClosedDates.filter((entry) => toDateKey(new Date(entry.date)) !== dateKey)
       await saveOrderClosureSettings(nextDates, orderWeeklyClosures)
       return
@@ -340,6 +350,10 @@ export default function OrderSettings() {
       return
     }
 
+    if (!window.confirm(`Are you sure you want to close this date (${selectedOrderClosureDate})?`)) {
+      return
+    }
+
     const nextDates: OrderClosedDate[] = [
       ...orderClosedDates.filter((entry) => toDateKey(new Date(entry.date)) !== selectedOrderClosureDate),
       { date: selectedOrderClosureDate, reason, mode: orderClosureModeInput },
@@ -358,6 +372,11 @@ export default function OrderSettings() {
     day: OrderWeeklyClosure['day'],
     mode: OrderClosureMode | 'open',
   ) => {
+    const actionLabel = mode === 'open' ? 'open' : 'close'
+    if (!window.confirm(`Are you sure you want to ${actionLabel} ${day} for orders?`)) {
+      return
+    }
+
     const nextWeekly = mode === 'open'
       ? orderWeeklyClosures.filter((entry) => entry.day !== day)
       : [

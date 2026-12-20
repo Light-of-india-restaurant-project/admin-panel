@@ -277,6 +277,12 @@ export default function EventSettings() {
   }) => {
     if (updateMutation.isPending) return
 
+    const willOpen = closedEntry ? true : (isWeeklyEventDay ? isSkipped : !isOpenOverride)
+    const actionLabel = willOpen ? 'open' : 'close'
+    if (!window.confirm(`Are you sure you want to ${actionLabel} this date (${dateStr})?`)) {
+      return
+    }
+
     if (closedEntry) {
       const nextRestaurantClosedDates = restaurantClosedDates.filter((entry) => entry.date !== dateStr)
       await persistDateRules({
@@ -313,6 +319,10 @@ export default function EventSettings() {
     if (!dateToClose) return
     const reason = closeReason.trim()
     if (!reason) return
+
+    if (!window.confirm(`Are you sure you want to close this date (${dateToClose})?`)) {
+      return
+    }
 
     const nextRestaurantClosedDates = [
       ...restaurantClosedDates.filter((entry) => entry.date !== dateToClose),

@@ -123,6 +123,12 @@ export default function BreakfastSettings() {
   const handleToggleSpecificDate = async (dateStr: string, isOpenByWeek: boolean) => {
     if (updateClosedDatesMutation.isPending) return
 
+    const willOpen = isOpenByWeek ? closedDates.includes(dateStr) : !openDates.includes(dateStr)
+    const actionLabel = willOpen ? 'open' : 'close'
+    if (!window.confirm(`Are you sure you want to ${actionLabel} this date (${dateStr})?`)) {
+      return
+    }
+
     const prevClosedDates = closedDates
     const prevOpenDates = openDates
 
